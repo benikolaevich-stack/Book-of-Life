@@ -21,7 +21,7 @@
       font-family: system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 16px;
+      padding: 16px 16px 96px;
     }
     .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
     .card {
@@ -33,73 +33,99 @@
       gap: 10px;
     }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .main-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     button, input, textarea {
-      border-radius: 10px;
+      border-radius: 12px;
       border: 1px solid var(--border);
       background: #0d1428;
       color: var(--text);
-      padding: 10px 12px;
+      padding: 12px 14px;
       font-size: 15px;
     }
     button { cursor: pointer; font-weight: 600; }
     button.primary { background: var(--accent); border-color: var(--accent); }
     button.danger { background: var(--danger); border-color: var(--danger); }
-    textarea { width: 100%; min-height: 110px; resize: vertical; }
+    textarea { width: 100%; min-height: 130px; resize: vertical; line-height: 1.45; }
     .status { font-size: 13px; color: var(--muted); }
     .status.err { color: #fca5a5; }
     .status.ok { color: #86efac; }
     .note { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; }
     .meta { font-size: 12px; color: var(--muted); }
     audio { width: 100%; }
+    .dock {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      background: rgba(11, 16, 32, 0.95);
+      backdrop-filter: blur(8px);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+    }
+    .dock-inner { max-width: 720px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="card">
       <div class="row" style="justify-content: space-between;">
-        <strong>Голосовые и текстовые заметки</strong>
-        <button id="toggleSettings" type="button">Настройки API</button>
+        <strong>Книга Жизни</strong>
+        <button id="toggleSettings" type="button">Настройки</button>
       </div>
 
       <div id="settingsBox" style="display:none; gap:8px;" class="card">
-        <div class="meta">Нужно только для кнопки «Транскрибировать аудио» (если живое распознавание в Chrome не сработало).</div>
-        <input id="apiUrl" type="url" placeholder="Endpoint (например, https://api.openai.com/v1/audio/transcriptions)" />
-        <input id="apiKey" type="password" placeholder="API Key (хранится только на устройстве)" />
-        <button id="saveSettings" type="button">Сохранить настройки</button>
+        <div class="meta">Ключ Groq хранится только на этом устройстве и используется для грамотной транскрибации.</div>
+        <input id="apiUrl" type="url" placeholder="Endpoint (https://api.groq.com/openai/v1/audio/transcriptions)" />
+        <input id="apiKey" type="password" placeholder="Groq API Key (gsk_...)" />
+        <label class="meta"><input id="autoTranscribe" type="checkbox" checked /> Расшифровывать сразу после остановки</label>
+        <button id="saveSettings" type="button">Сохранить</button>
       </div>
 
-      <div class="row">
-        <button id="recBtn" class="primary" type="button">Записать голос</button>
-        <button id="liveBtn" type="button">Живая расшифровка</button>
-        <button id="transcribeFileBtn" type="button" disabled>Транскрибировать аудио</button>
-        <label class="meta"><input id="geoCheck" type="checkbox" checked /> Геолокация</label>
+      <div class="main-actions">
+        <button id="voiceBtn" class="primary" type="button">Голос</button>
+        <button id="textFocusBtn" type="button">Текст</button>
       </div>
 
-      <div id="timer" class="meta">00:00</div>
+      <div class="row" style="justify-content: space-between;">
+        <label class="meta"><input id="geoCheck" type="checkbox" checked /> Авто-геолокация</label>
+        <span id="timer" class="meta">00:00</span>
+      </div>
+
       <audio id="player" controls style="display:none;"></audio>
-
-      <textarea id="textInput" placeholder="Введите текст вручную или дождитесь транскрибации..."></textarea>
-      <input id="tagsInput" type="text" placeholder="Теги через запятую (например: идея, работа)" />
-
-      <div class="row">
-        <button id="saveNoteBtn" class="primary" type="button">Сохранить заметку</button>
-        <input id="searchInput" type="search" placeholder="Поиск по тексту или тегу..." style="flex:1; min-width:180px;" />
+      <div class="row" id="audioTools" style="display:none;">
+        <button id="transcribeNowBtn" type="button">Расшифровать запись</button>
+        <button id="clearAudioBtn" type="button">Удалить аудио</button>
       </div>
 
-      <div id="status" class="status">Готово к работе.</div>
+      <textarea id="textInput" placeholder="Введите текст вручную или запишите голос..."></textarea>
+      <input id="tagsInput" type="text" placeholder="Теги / метки через запятую" />
+
+      <div class="row">
+        <button id="saveNoteBtn" class="primary" type="button" style="flex:1;">Сохранить запись</button>
+      </div>
+
+      <div id="status" class="status">Готово. Нажмите «Голос» или «Текст».</div>
     </div>
 
     <div class="card">
-      <strong>Сохранённые заметки</strong>
+      <div class="row" style="justify-content: space-between;">
+        <strong>История записей</strong>
+        <input id="searchInput" type="search" placeholder="Поиск..." style="max-width:220px; padding:8px 10px;" />
+      </div>
       <div id="notesList"></div>
+    </div>
+  </div>
+
+  <div class="dock">
+    <div class="dock-inner">
+      <button id="dockVoice" class="primary" type="button">Голос</button>
+      <button id="dockText" type="button">Текст</button>
     </div>
   </div>
 
   <script>
     const DB_NAME = "book_of_life_db";
     const STORE = "notes";
+    const DEFAULT_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
     let db, mediaRecorder, chunks = [], currentBlob = null, recTimer = null, recSec = 0;
-    let recognition = null, liveActive = false;
 
     const $ = (id) => document.getElementById(id);
     const setStatus = (msg, type = "") => {
@@ -140,55 +166,20 @@
       });
     }
 
-    function startLiveSpeech() {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) {
-        setStatus("Ошибка: SpeechRecognition не поддерживается в этом браузере.", "err");
-        return;
-      }
-      if (liveActive && recognition) {
-        recognition.stop();
-        liveActive = false;
-        $("liveBtn").textContent = "Живая расшифровка";
-        return;
-      }
-      recognition = new SR();
-      recognition.lang = "ru-RU";
-      recognition.interimResults = true;
-      recognition.continuous = true;
-      const baseText = $("textInput").value;
-
-      recognition.onresult = (e) => {
-        let transcript = "";
-        for (let i = 0; i < e.results.length; i++) transcript += e.results[i][0].transcript;
-        $("textInput").value = (baseText ? baseText + " " : "") + transcript.trim();
-      };
-      recognition.onerror = (e) => {
-        liveActive = false;
-        $("liveBtn").textContent = "Живая расшифровка";
-        setStatus("Код ошибки SpeechRecognition: " + e.error, "err");
-      };
-      recognition.onend = () => {
-        liveActive = false;
-        $("liveBtn").textContent = "Живая расшифровка";
-      };
-      try {
-        recognition.start();
-        liveActive = true;
-        $("liveBtn").textContent = "Стоп расшифровка";
-        setStatus("Живая расшифровка запущена...", "ok");
-      } catch (err) {
-        setStatus("Не удалось запустить расшифровку: " + err.message, "err");
+    function setVoiceButtonsRecording(active) {
+      for (const id of ["voiceBtn", "dockVoice"]) {
+        const btn = $(id);
+        btn.textContent = active ? "Стоп" : "Голос";
+        btn.classList.toggle("primary", !active);
+        btn.classList.toggle("danger", active);
       }
     }
 
-    async function toggleRecording() {
+    async function toggleVoice() {
       if (mediaRecorder && mediaRecorder.state === "recording") {
         mediaRecorder.stop();
         clearInterval(recTimer);
-        $("recBtn").textContent = "Записать голос";
-        $("recBtn").classList.remove("danger");
-        $("recBtn").classList.add("primary");
+        setVoiceButtonsRecording(false);
         return;
       }
       try {
@@ -196,13 +187,18 @@
         chunks = [];
         mediaRecorder = new MediaRecorder(stream);
         mediaRecorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-        mediaRecorder.onstop = () => {
+        mediaRecorder.onstop = async () => {
           stream.getTracks().forEach((t) => t.stop());
-          currentBlob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          const mime = mediaRecorder.mimeType || "audio/webm";
+          currentBlob = new Blob(chunks, { type: mime });
           $("player").src = URL.createObjectURL(currentBlob);
           $("player").style.display = "block";
-          $("transcribeFileBtn").disabled = false;
-          setStatus("Аудио записано. Можно расшифровать или сохранить заметку.", "ok");
+          $("audioTools").style.display = "flex";
+          if ($("autoTranscribe").checked) {
+            await transcribeBlob(currentBlob, mime);
+          } else {
+            setStatus("Запись готова. Нажмите «Расшифровать запись» или сохраните.", "ok");
+          }
         };
         mediaRecorder.start();
         recSec = 0;
@@ -213,27 +209,27 @@
           const s = String(recSec % 60).padStart(2, "0");
           $("timer").textContent = `${m}:${s}`;
         }, 1000);
-        $("recBtn").textContent = "Остановить запись";
-        $("recBtn").classList.remove("primary");
-        $("recBtn").classList.add("danger");
+        setVoiceButtonsRecording(true);
         setStatus("Идёт запись голоса...", "ok");
       } catch (err) {
-        setStatus("Ошибка доступа к микрофону: " + err.name, "err");
+        setStatus("Нет доступа к микрофону: " + err.name, "err");
       }
     }
 
-    async function transcribeRecordedAudio(blob) {
-      const apiUrl = localStorage.getItem("bol_api_url") || "";
-      const apiKey = localStorage.getItem("bol_api_key") || "";
-      if (!apiUrl || !apiKey) {
-        setStatus("Укажите Endpoint и API Key в «Настройках API» для расшифровки файла.", "err");
+    async function transcribeBlob(blob, mime = "audio/webm") {
+      const apiUrl = (localStorage.getItem("bol_api_url") || DEFAULT_URL).trim();
+      const apiKey = (localStorage.getItem("bol_api_key") || "").trim();
+      if (!apiKey) {
+        setStatus("Запись сохранена. Укажите Groq API Key в «Настройках» для расшифровки.", "err");
         return;
       }
-      setStatus("Отправляю аудио на транскрибацию...", "ok");
+      setStatus("Расшифровываю с пунктуацией...", "ok");
+      const ext = mime.includes("mp4") ? "m4a" : "webm";
       const form = new FormData();
-      form.append("file", blob, "voice.webm");
-      form.append("model", "whisper-1");
+      form.append("file", blob, `voice.${ext}`);
+      form.append("model", "whisper-large-v3-turbo");
       form.append("language", "ru");
+      form.append("response_format", "json");
       try {
         const res = await fetch(apiUrl, {
           method: "POST",
@@ -242,12 +238,19 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error?.message || ("HTTP " + res.status));
-        const text = data.text || "";
-        $("textInput").value = ($("textInput").value ? $("textInput").value + "\n" : "") + text;
-        setStatus("Аудио успешно расшифровано.", "ok");
+        const text = (data.text || "").trim();
+        if (text) {
+          $("textInput").value = ($("textInput").value ? $("textInput").value.trim() + "\n" : "") + text;
+        }
+        setStatus("Транскрибация готова. Можно отредактировать и сохранить.", "ok");
       } catch (err) {
-        setStatus("Ошибка транскрибации файла: " + err.message, "err");
+        setStatus("Ошибка транскрибации: " + err.message, "err");
       }
+    }
+
+    function focusText() {
+      $("textInput").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("textInput").focus();
     }
 
     async function renderNotes() {
@@ -260,12 +263,12 @@
         const url = n.audioBlob ? URL.createObjectURL(n.audioBlob) : "";
         return `
           <div class="note">
-            <div class="meta">${new Date(n.createdAt).toLocaleString("ru-RU")}${n.geo ? " · " + n.geo : ""}${n.tags ? " · #" + n.tags.replaceAll(",", " #") : ""}</div>
-            <div>${(n.text || "").replace(/</g, "&lt;")}</div>
+            <div class="meta">${new Date(n.createdAt).toLocaleString("ru-RU")}${n.geo ? " · " + n.geo : ""}${n.tags ? " · #" + n.tags.split(",").map(s => s.trim()).filter(Boolean).join(" #") : ""}</div>
+            <div style="white-space:pre-wrap;">${(n.text || "").replace(/</g, "&lt;")}</div>
             ${url ? `<audio controls src="${url}"></audio>` : ""}
           </div>
         `;
-      }).join("") || `<div class="meta">Заметок пока нет.</div>`;
+      }).join("") || `<div class="meta">Записей пока нет.</div>`;
     }
 
     $("toggleSettings").onclick = () => {
@@ -273,13 +276,24 @@
       box.style.display = box.style.display === "none" ? "grid" : "none";
     };
     $("saveSettings").onclick = () => {
-      localStorage.setItem("bol_api_url", $("apiUrl").value.trim());
+      localStorage.setItem("bol_api_url", ($("apiUrl").value || DEFAULT_URL).trim());
       localStorage.setItem("bol_api_key", $("apiKey").value.trim());
-      setStatus("Настройки API сохранены.", "ok");
+      localStorage.setItem("bol_auto_tr", $("autoTranscribe").checked ? "1" : "0");
+      $("settingsBox").style.display = "none";
+      setStatus("Настройки сохранены.", "ok");
     };
-    $("recBtn").onclick = toggleRecording;
-    $("liveBtn").onclick = startLiveSpeech;
-    $("transcribeFileBtn").onclick = () => currentBlob && transcribeRecordedAudio(currentBlob);
+    $("voiceBtn").onclick = toggleVoice;
+    $("dockVoice").onclick = toggleVoice;
+    $("textFocusBtn").onclick = focusText;
+    $("dockText").onclick = focusText;
+    $("transcribeNowBtn").onclick = () => currentBlob && transcribeBlob(currentBlob, currentBlob.type);
+    $("clearAudioBtn").onclick = () => {
+      currentBlob = null;
+      $("player").style.display = "none";
+      $("audioTools").style.display = "none";
+      $("timer").textContent = "00:00";
+      setStatus("Аудио удалено.", "");
+    };
     $("searchInput").oninput = renderNotes;
 
     $("saveNoteBtn").onclick = async () => {
@@ -298,14 +312,16 @@
       $("tagsInput").value = "";
       currentBlob = null;
       $("player").style.display = "none";
-      $("transcribeFileBtn").disabled = true;
-      setStatus("Заметка сохранена.", "ok");
+      $("audioTools").style.display = "none";
+      $("timer").textContent = "00:00";
+      setStatus("Запись сохранена.", "ok");
       renderNotes();
     };
 
     (async () => {
-      $("apiUrl").value = localStorage.getItem("bol_api_url") || "";
+      $("apiUrl").value = localStorage.getItem("bol_api_url") || DEFAULT_URL;
       $("apiKey").value = localStorage.getItem("bol_api_key") || "";
+      $("autoTranscribe").checked = localStorage.getItem("bol_auto_tr") !== "0";
       db = await openDB();
       renderNotes();
     })();
