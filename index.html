@@ -1,1608 +1,314 @@
-index.html<!DOCTYPE html>
-<html lang="ru" class="light">
+<!DOCTYPE html>
+<html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Голосовые и текстовые заметки</title>
-
-  <!-- PWA & iOS мета-теги -->
-  <meta name="theme-color" content="#4f46e5" id="themeColorMeta" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Заметки" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="description" content="Умный дневник с голосовой записью, транскрибацией, метками времени и геолокацией." />
-
-  <!-- Динамический manifest.json и apple-touch-icon создаются через JS -->
-  <link id="manifestLink" rel="manifest" />
-  <link id="appleIconLink" rel="apple-touch-icon" />
-  <link id="faviconLink" rel="icon" type="image/svg+xml" />
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-          },
-          animation: {
-            'pulse-ring': 'pulseRing 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite',
-          },
-          keyframes: {
-            pulseRing: {
-              '0%': { transform: 'scale(0.95)', boxShadow: '0 0 0 0 rgba(239, 68, 68, 0.7)' },
-              '70%': { transform: 'scale(1)', boxShadow: '0 0 0 16px rgba(239, 68, 68, 0)' },
-              '100%': { transform: 'scale(0.95)', boxShadow: '0 0 0 0 rgba(239, 68, 68, 0)' },
-            }
-          }
-        }
-      }
-    };
-  </script>
-
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Книга Жизни</title>
   <style>
-    body {
-      font-family: 'Inter', sans-serif;
-      -webkit-tap-highlight-color: transparent;
+    :root {
+      --bg: #0b1020;
+      --card: #131b33;
+      --muted: #94a3b8;
+      --text: #f8fafc;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: #253256;
     }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
-    input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.65; }
-    .dark input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); }
-    audio { height: 38px; width: 100%; border-radius: 9999px; }
-    .recording-bar { animation: eq 0.85s ease-in-out infinite alternate; }
-    @keyframes eq { 0% { height: 20%; } 100% { height: 100%; } }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, input, textarea {
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0d1428;
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 15px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); border-color: var(--accent); }
+    button.danger { background: var(--danger); border-color: var(--danger); }
+    textarea { width: 100%; min-height: 110px; resize: vertical; }
+    .status { font-size: 13px; color: var(--muted); }
+    .status.err { color: #fca5a5; }
+    .status.ok { color: #86efac; }
+    .note { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 8px; }
+    .meta { font-size: 12px; color: var(--muted); }
+    audio { width: 100%; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 pb-24 sm:pb-12">
-
-  <!-- Уведомления (Toast) -->
-  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2 sm:px-0"></div>
-
-  <!-- Верхняя панель навигации -->
-  <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
-          <i class="fa-solid fa-microphone-lines text-lg"></i>
-        </div>
-        <div class="truncate">
-          <h1 class="text-sm sm:text-lg font-bold tracking-tight truncate">Голосовые и текстовые заметки</h1>
-          <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 hidden sm:block">PWA · Транскрибация · Геолокация · Архив по датам</p>
-        </div>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <strong>Голосовые и текстовые заметки</strong>
+        <button id="toggleSettings" type="button">Настройки API</button>
       </div>
 
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- Кнопка «Установить на экран» (PWA) -->
-        <button id="installPwaBtn" class="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 transition flex items-center gap-1.5" title="Установить на экран смартфона">
-          <i class="fa-solid fa-mobile-screen-button"></i>
-          <span class="hidden md:inline">Установить</span>
-        </button>
-
-        <!-- Меню Экспорт / Импорт -->
-        <div class="relative">
-          <button id="backupMenuBtn" class="p-2.5 sm:px-3 sm:py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center gap-2" title="Резервное копирование">
-            <i class="fa-solid fa-database"></i>
-            <span class="hidden lg:inline">Данные</span>
-          </button>
-          <div id="backupDropdown" class="hidden absolute right-0 mt-2 w-52 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl py-1.5 z-40">
-            <button id="exportJsonBtn" class="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
-              <i class="fa-solid fa-download text-indigo-500 w-4"></i> Экспорт в JSON
-            </button>
-            <button id="exportTxtBtn" class="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
-              <i class="fa-solid fa-file-lines text-emerald-500 w-4"></i> Экспорт в TXT
-            </button>
-            <div class="my-1 border-t border-slate-100 dark:border-slate-700"></div>
-            <button id="importJsonBtn" class="w-full text-left px-4 py-2.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5">
-              <i class="fa-solid fa-upload text-amber-500 w-4"></i> Импорт из JSON
-            </button>
-            <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
-          </div>
-        </div>
-
-        <!-- Тема -->
-        <button id="themeToggleBtn" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-amber-300 transition" title="Переключить тему">
-          <i id="themeIcon" class="fa-solid fa-moon"></i>
-        </button>
+      <div id="settingsBox" style="display:none; gap:8px;" class="card">
+        <div class="meta">Нужно только для кнопки «Транскрибировать аудио» (если живое распознавание в Chrome не сработало).</div>
+        <input id="apiUrl" type="url" placeholder="Endpoint (например, https://api.openai.com/v1/audio/transcriptions)" />
+        <input id="apiKey" type="password" placeholder="API Key (хранится только на устройстве)" />
+        <button id="saveSettings" type="button">Сохранить настройки</button>
       </div>
+
+      <div class="row">
+        <button id="recBtn" class="primary" type="button">Записать голос</button>
+        <button id="liveBtn" type="button">Живая расшифровка</button>
+        <button id="transcribeFileBtn" type="button" disabled>Транскрибировать аудио</button>
+        <label class="meta"><input id="geoCheck" type="checkbox" checked /> Геолокация</label>
+      </div>
+
+      <div id="timer" class="meta">00:00</div>
+      <audio id="player" controls style="display:none;"></audio>
+
+      <textarea id="textInput" placeholder="Введите текст вручную или дождитесь транскрибации..."></textarea>
+      <input id="tagsInput" type="text" placeholder="Теги через запятую (например: идея, работа)" />
+
+      <div class="row">
+        <button id="saveNoteBtn" class="primary" type="button">Сохранить заметку</button>
+        <input id="searchInput" type="search" placeholder="Поиск по тексту или тегу..." style="flex:1; min-width:180px;" />
+      </div>
+
+      <div id="status" class="status">Готово к работе.</div>
     </div>
-  </header>
 
-  <!-- Баннер предупреждения о работе внутри iframe (если обнаружен) -->
-  <div id="iframeBanner" class="hidden max-w-5xl mx-auto px-4 sm:px-6 pt-4">
-    <div class="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 rounded-2xl p-3.5 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-start gap-2.5">
-        <i class="fa-solid fa-triangle-exclamation text-amber-500 mt-0.5 text-base shrink-0"></i>
-        <div>
-          <span class="font-semibold">Приложение открыто во встроенном окне (iframe).</span>
-          Браузер может блокировать микрофон (транскрибацию) и геолокацию. Откройте файл в отдельном окне браузера по HTTPS или установите на экран смартфона.
-        </div>
-      </div>
-      <button id="openInstallFromBanner" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs transition self-start sm:self-center">
-        Как установить?
-      </button>
-    </div>
-  </div>
-
-  <!-- Основной контент -->
-  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-
-    <!-- Секция создания заметки -->
-    <section id="composerSection" class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl">
-          <button id="tabTextBtn" class="px-4 py-2 rounded-xl text-sm font-semibold transition bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-300 flex items-center gap-2">
-            <i class="fa-solid fa-pen-to-square"></i> Текстовая
-          </button>
-          <button id="tabVoiceBtn" class="px-4 py-2 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-2">
-            <i class="fa-solid fa-microphone"></i> Голосовая
-          </button>
-        </div>
-
-        <label class="flex items-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400 cursor-pointer select-none">
-          <input id="autoGeoToggle" type="checkbox" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700" />
-          <span>Авто-геолокация</span>
-        </label>
-      </div>
-
-      <!-- Панель записи голоса и диагностики -->
-      <div id="voicePanel" class="hidden space-y-3">
-        <!-- Блок диагностики ошибок микрофона / Speech API -->
-        <div id="voiceDiagBox" class="hidden bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 text-red-800 dark:text-red-200 rounded-2xl p-3.5 text-xs sm:text-sm space-y-2">
-          <div class="flex items-start gap-2.5">
-            <i class="fa-solid fa-microphone-slash text-red-500 mt-0.5 shrink-0"></i>
-            <div class="flex-1">
-              <p id="voiceDiagTitle" class="font-semibold">Микрофон или транскрибация недоступны</p>
-              <p id="voiceDiagDesc" class="mt-0.5 opacity-90"></p>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2 pl-6">
-            <button id="retryVoiceBtn" class="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs transition flex items-center gap-1.5">
-              <i class="fa-solid fa-rotate-right"></i> Повторить
-            </button>
-            <button id="voiceHelpBtn" class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 font-semibold text-xs transition">
-              Как исправить?
-            </button>
-          </div>
-        </div>
-
-        <div class="flex flex-col sm:flex-row items-center gap-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-700/70">
-          <div class="flex items-center gap-3 shrink-0">
-            <button id="recordBtn" class="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center shadow-lg transition transform active:scale-95" title="Начать / остановить запись">
-              <i id="recordBtnIcon" class="fa-solid fa-microphone text-2xl"></i>
-            </button>
-            <button id="pauseBtn" class="hidden w-12 h-12 rounded-full bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 flex items-center justify-center transition" title="Пауза / продолжить">
-              <i id="pauseBtnIcon" class="fa-solid fa-pause"></i>
-            </button>
-          </div>
-
-          <div class="flex-1 text-center sm:text-left min-w-0 w-full">
-            <div class="flex items-center justify-center sm:justify-start gap-3">
-              <span id="recordTimer" class="font-mono text-2xl font-bold text-slate-800 dark:text-white">00:00</span>
-              <div id="eqVisualizer" class="hidden items-end gap-1 h-6">
-                <span class="w-1 bg-red-500 rounded-full recording-bar" style="animation-delay: 0s"></span>
-                <span class="w-1 bg-red-500 rounded-full recording-bar" style="animation-delay: 0.2s"></span>
-                <span class="w-1 bg-red-500 rounded-full recording-bar" style="animation-delay: 0.4s"></span>
-                <span class="w-1 bg-red-500 rounded-full recording-bar" style="animation-delay: 0.1s"></span>
-                <span class="w-1 bg-red-500 rounded-full recording-bar" style="animation-delay: 0.3s"></span>
-              </div>
-              <span id="speechLangBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">RU</span>
-            </div>
-            <p id="recordStatusText" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Нажмите на микрофон для записи аудио и живой транскрибации (ru-RU)
-            </p>
-
-            <!-- Предпросмотр записанного аудио -->
-            <div id="audioPreviewWrap" class="hidden mt-3 flex items-center gap-2">
-              <audio id="audioPreview" controls class="flex-1"></audio>
-              <button id="clearAudioBtn" class="p-2.5 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/50 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 transition" title="Удалить аудиозапись">
-                <i class="fa-solid fa-trash-can"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Поле ввода текста / транскрибации -->
-      <div class="relative">
-        <textarea
-          id="noteTextInput"
-          rows="4"
-          placeholder="Напишите вашу заметку..."
-          class="w-full rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none p-4 text-sm sm:text-base resize-y transition"
-        ></textarea>
-        <div id="interimBadge" class="hidden mt-1.5 text-xs text-indigo-600 dark:text-indigo-400 italic flex items-center gap-1.5 px-1">
-          <i class="fa-solid fa-wave-square animate-pulse"></i>
-          <span id="interimText"></span>
-        </div>
-      </div>
-
-      <!-- Теги и геолокация -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <!-- Теги -->
-        <div class="flex flex-col gap-2">
-          <div class="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl px-3 py-2">
-            <i class="fa-solid fa-hashtag text-slate-400 text-sm"></i>
-            <input
-              id="tagInput"
-              type="text"
-              placeholder="Добавить тег (Enter или запятая)..."
-              class="bg-transparent outline-none text-sm flex-1 min-w-0"
-            />
-            <button id="addTagBtn" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline px-1.5">Добавить</button>
-          </div>
-          <div id="draftTagsContainer" class="flex flex-wrap gap-1.5 empty:hidden"></div>
-        </div>
-
-        <!-- Геолокация (авто + ручной ввод) -->
-        <div class="flex flex-col gap-2">
-          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <button id="getGeoBtn" class="px-3.5 py-2 rounded-2xl text-sm font-medium bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 transition flex items-center gap-2 shrink-0">
-              <i id="geoBtnIcon" class="fa-solid fa-location-dot"></i>
-              <span>Определить</span>
-            </button>
-            <input
-              id="manualGeoInput"
-              type="text"
-              placeholder="Место или координаты (55.75, 37.61)"
-              class="flex-1 min-w-0 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <!-- Сообщение об ошибке геолокации -->
-          <div id="geoErrorBox" class="hidden text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 rounded-xl px-3 py-2 flex items-start gap-2">
-            <i class="fa-solid fa-circle-info mt-0.5 shrink-0"></i>
-            <span id="geoErrorText"></span>
-          </div>
-
-          <!-- Бейдж выбранной геолокации -->
-          <div id="draftGeoBadge" class="hidden items-center justify-between gap-2 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 rounded-xl px-3 py-1.5 text-xs text-emerald-800 dark:text-emerald-300">
-            <div class="flex items-center gap-2 truncate">
-              <i class="fa-solid fa-map-pin shrink-0"></i>
-              <span id="draftGeoText" class="truncate"></span>
-            </div>
-            <button id="clearGeoBtn" class="text-slate-400 hover:text-red-500 shrink-0" title="Убрать геолокацию">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Кнопка сохранения и живые метки даты/времени -->
-      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-3">
-          <span id="liveDateBadge"><i class="fa-regular fa-calendar mr-1"></i>--</span>
-          <span id="liveTimeBadge"><i class="fa-regular fa-clock mr-1"></i>--:--</span>
-        </div>
-        <button id="saveNoteBtn" class="w-full sm:w-auto px-6 py-3 sm:py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2 active:scale-95">
-          <i class="fa-solid fa-check"></i> Сохранить заметку
-        </button>
-      </div>
-    </section>
-
-    <!-- Панель поиска и фильтрации -->
-    <section class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-4">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-        <!-- Поиск -->
-        <div class="md:col-span-6 relative">
-          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
-          <input
-            id="searchInput"
-            type="text"
-            placeholder="Поиск по тексту, транскрибации, тегам..."
-            class="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
-          />
-          <button id="clearSearchBtn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-            <i class="fa-solid fa-circle-xmark"></i>
-          </button>
-        </div>
-
-        <!-- Диапазон дат: От / До -->
-        <div class="md:col-span-4 grid grid-cols-2 gap-2">
-          <input id="dateFromInput" type="date" class="w-full px-2.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm outline-none focus:border-indigo-500" title="Дата от" />
-          <input id="dateToInput" type="date" class="w-full px-2.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm outline-none focus:border-indigo-500" title="Дата до" />
-        </div>
-
-        <!-- Сортировка -->
-        <div class="md:col-span-2">
-          <select id="sortSelect" class="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm outline-none focus:border-indigo-500 cursor-pointer">
-            <option value="newest">Сначала новые</option>
-            <option value="oldest">Сначала старые</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Быстрые фильтры -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-1.5" id="dateChipsContainer">
-          <button data-date-preset="all" class="date-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-indigo-600 text-white">Все даты</button>
-          <button data-date-preset="today" class="date-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Сегодня</button>
-          <button data-date-preset="yesterday" class="date-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Вчера</button>
-          <button data-date-preset="week" class="date-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Неделя</button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5" id="typeChipsContainer">
-          <button data-type="all" class="type-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-800 dark:bg-white text-white dark:text-slate-900">Все</button>
-          <button data-type="voice" class="type-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            <i class="fa-solid fa-microphone mr-1"></i>Голосовые
-          </button>
-          <button data-type="text" class="type-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            <i class="fa-solid fa-align-left mr-1"></i>Текстовые
-          </button>
-          <button data-type="geo" class="type-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-            <i class="fa-solid fa-location-dot mr-1"></i>С гео
-          </button>
-        </div>
-      </div>
-
-      <!-- Фильтр по популярным тегам -->
-      <div id="allTagsWrap" class="hidden pt-2 border-t border-slate-100 dark:border-slate-800">
-        <div class="flex items-center gap-2 overflow-x-auto pb-1">
-          <span class="text-xs text-slate-400 shrink-0">Теги:</span>
-          <div id="allTagsList" class="flex items-center gap-1.5"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Лента заметок -->
-    <section id="notesFeed" class="space-y-6"></section>
-  </main>
-
-  <!-- Нижняя панель быстрого доступа для мобильных устройств -->
-  <nav class="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-2 flex items-center justify-around">
-    <button onclick="quickAction('text')" class="flex flex-col items-center gap-1 text-slate-600 dark:text-slate-300 active:text-indigo-600">
-      <i class="fa-solid fa-pen-to-square text-lg"></i>
-      <span class="text-[10px] font-medium">Текст</span>
-    </button>
-    <button onclick="quickAction('voice')" class="w-12 h-12 -mt-6 rounded-full bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-lg shadow-red-500/30 flex items-center justify-center active:scale-95 transition">
-      <i class="fa-solid fa-microphone text-xl"></i>
-    </button>
-    <button onclick="openInstallModal()" class="flex flex-col items-center gap-1 text-slate-600 dark:text-slate-300 active:text-indigo-600">
-      <i class="fa-solid fa-mobile-screen-button text-lg"></i>
-      <span class="text-[10px] font-medium">На экран</span>
-    </button>
-  </nav>
-
-  <!-- Модальное окно: Установка PWA на смартфон -->
-  <div id="installModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-md w-full shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold flex items-center gap-2">
-          <i class="fa-solid fa-mobile-screen-button text-indigo-500"></i>
-          Установка на смартфон
-        </h3>
-        <button id="closeInstallModalBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-        Добавьте приложение на главный экран, чтобы открывать его в одно касание как обычную программу, без ограничений чата (с рабочим микрофоном и геолокацией).
-      </p>
-
-      <!-- Автоматическая кнопка установки (если браузер поддерживает beforeinstallprompt) -->
-      <button id="nativeInstallBtn" class="hidden w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2">
-        <i class="fa-solid fa-download"></i> Установить приложение сейчас
-      </button>
-
-      <div class="space-y-3 text-xs sm:text-sm">
-        <div class="bg-slate-50 dark:bg-slate-800/70 rounded-2xl p-3.5 space-y-1.5 border border-slate-200/70 dark:border-slate-700/70">
-          <p class="font-bold flex items-center gap-2"><i class="fa-brands fa-android text-emerald-500 text-base"></i> Android (Chrome)</p>
-          <ol class="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
-            <li>Откройте страницу в браузере Chrome по прямой ссылке (HTTPS).</li>
-            <li>Нажмите на меню <strong>⋮</strong> в правом верхнем углу.</li>
-            <li>Выберите <strong>«Установить приложение»</strong> или <strong>«Добавить на главный экран»</strong>.</li>
-          </ol>
-        </div>
-
-        <div class="bg-slate-50 dark:bg-slate-800/70 rounded-2xl p-3.5 space-y-1.5 border border-slate-200/70 dark:border-slate-700/70">
-          <p class="font-bold flex items-center gap-2"><i class="fa-brands fa-apple text-slate-700 dark:text-slate-200 text-base"></i> iPhone / iPad (Safari)</p>
-          <ol class="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
-            <li>Откройте страницу именно в <strong>Safari</strong>.</li>
-            <li>Нажмите кнопку <strong>«Поделиться»</strong> (квадрат со стрелкой вверх).</li>
-            <li>Прокрутите вниз и нажмите <strong>«На экран "Домой"»</strong>.</li>
-          </ol>
-        </div>
-      </div>
-
-      <div class="pt-2 flex justify-end">
-        <button id="okInstallModalBtn" class="px-5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-semibold">Понятно</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Модальное окно: Редактирование заметки -->
-  <div id="editModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl p-5 sm:p-6 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-bold">Редактировать заметку</h3>
-        <button id="closeEditModalBtn" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-      <textarea id="editTextInput" rows="5" class="w-full rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5 text-sm outline-none focus:border-indigo-500 resize-y"></textarea>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <input id="editTagsInput" type="text" placeholder="Теги через запятую" class="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm outline-none focus:border-indigo-500" />
-        <input id="editPlaceInput" type="text" placeholder="Название места или координаты" class="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-sm outline-none focus:border-indigo-500" />
-      </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button id="cancelEditBtn" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Отмена</button>
-        <button id="saveEditBtn" class="px-5 py-2 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Сохранить</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Модальное окно: Подтверждение удаления -->
-  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-sm w-full shadow-2xl p-6 space-y-4 text-center">
-      <div class="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto text-xl">
-        <i class="fa-solid fa-trash-can"></i>
-      </div>
-      <div>
-        <h3 class="text-lg font-bold">Удалить заметку?</h3>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Это действие нельзя отменить. Аудиозапись также будет удалена.</p>
-      </div>
-      <div class="flex justify-center gap-2 pt-2">
-        <button id="cancelDeleteBtn" class="flex-1 px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700">Отмена</button>
-        <button id="confirmDeleteBtn" class="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-700 text-white">Удалить</button>
-      </div>
+    <div class="card">
+      <strong>Сохранённые заметки</strong>
+      <div id="notesList"></div>
     </div>
   </div>
 
   <script>
-    /*************************************************************************
-     * 1. PWA Manifest (динамический Blob URL) и SVG-иконка
-     *************************************************************************/
-    let deferredInstallPrompt = null;
+    const DB_NAME = "book_of_life_db";
+    const STORE = "notes";
+    let db, mediaRecorder, chunks = [], currentBlob = null, recTimer = null, recSec = 0;
+    let recognition = null, liveActive = false;
 
-    function initPwaManifest() {
-      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-        <defs>
-          <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#6366f1"/>
-            <stop offset="100%" stop-color="#9333ea"/>
-          </linearGradient>
-        </defs>
-        <rect width="512" height="512" rx="112" fill="url(#g)"/>
-        <rect x="206" y="112" width="100" height="176" rx="50" fill="#ffffff"/>
-        <path d="M156 244a100 100 0 0 0 200 0" fill="none" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
-        <line x1="256" y1="344" x2="256" y2="404" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
-        <line x1="196" y1="404" x2="316" y2="404" stroke="#ffffff" stroke-width="28" stroke-linecap="round"/>
-      </svg>`;
-      const iconDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
-
-      document.getElementById('faviconLink').href = iconDataUri;
-      document.getElementById('appleIconLink').href = iconDataUri;
-
-      const manifest = {
-        name: 'Голосовые и текстовые заметки',
-        short_name: 'Заметки',
-        description: 'Умный дневник с транскрибацией, метками времени и геолокацией',
-        start_url: './',
-        display: 'standalone',
-        background_color: '#0f172a',
-        theme_color: '#4f46e5',
-        lang: 'ru',
-        icons: [
-          { src: iconDataUri, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
-          { src: iconDataUri, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
-        ]
-      };
-
-      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-      document.getElementById('manifestLink').href = URL.createObjectURL(blob);
-
-      // Перехват события установки на Android / Chrome
-      window.addEventListener('beforeinstallprompt', (e) => {
-        e.preventDefault();
-        deferredInstallPrompt = e;
-        document.getElementById('nativeInstallBtn').classList.remove('hidden');
-      });
-
-      // Проверка, открыто ли приложение внутри iframe
-      if (window.self !== window.top) {
-        document.getElementById('iframeBanner').classList.remove('hidden');
-      }
-    }
-
-    function openInstallModal() {
-      document.getElementById('installModal').classList.remove('hidden');
-    }
-    function closeInstallModal() {
-      document.getElementById('installModal').classList.add('hidden');
-    }
-
-    /*************************************************************************
-     * 2. IndexedDB (хранение и заметок, и аудиозаписей)
-     *************************************************************************/
-    const IDB_NAME = 'SmartVoiceNotesPWA_DB';
-    const IDB_VERSION = 2;
-    const STORE_NOTES = 'notes';
-    const STORE_AUDIOS = 'audios';
-    const THEME_KEY = 'smart_voice_theme_v2';
-    const AUTO_GEO_KEY = 'smart_voice_auto_geo_v2';
-
-    let dbInstance = null;
-
-    function initIndexedDB() {
-      return new Promise((resolve) => {
-        if (!window.indexedDB) {
-          resolve(null);
-          return;
-        }
-        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
-        req.onupgradeneeded = (e) => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains(STORE_NOTES)) {
-            db.createObjectStore(STORE_NOTES, { keyPath: 'id' });
-          }
-          if (!db.objectStoreNames.contains(STORE_AUDIOS)) {
-            db.createObjectStore(STORE_AUDIOS);
-          }
-        };
-        req.onsuccess = (e) => {
-          dbInstance = e.target.result;
-          resolve(dbInstance);
-        };
-        req.onerror = () => resolve(null);
-      });
-    }
-
-    function dbPutNote(note) {
-      return new Promise((resolve) => {
-        if (!dbInstance) return resolve(false);
-        const tx = dbInstance.transaction(STORE_NOTES, 'readwrite');
-        tx.objectStore(STORE_NOTES).put(note);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-      });
-    }
-
-    function dbDeleteNote(id) {
-      return new Promise((resolve) => {
-        if (!dbInstance) return resolve(false);
-        const tx = dbInstance.transaction([STORE_NOTES, STORE_AUDIOS], 'readwrite');
-        tx.objectStore(STORE_NOTES).delete(id);
-        tx.objectStore(STORE_AUDIOS).delete(id);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-      });
-    }
-
-    function dbGetAllNotes() {
-      return new Promise((resolve) => {
-        if (!dbInstance) return resolve([]);
-        const tx = dbInstance.transaction(STORE_NOTES, 'readonly');
-        const req = tx.objectStore(STORE_NOTES).getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => resolve([]);
-      });
-    }
-
-    function saveAudioBlob(id, blob) {
-      return new Promise((resolve) => {
-        if (!dbInstance || !blob) return resolve(false);
-        const tx = dbInstance.transaction(STORE_AUDIOS, 'readwrite');
-        tx.objectStore(STORE_AUDIOS).put(blob, id);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-      });
-    }
-
-    function getAudioBlob(id) {
-      return new Promise((resolve) => {
-        if (!dbInstance || !id) return resolve(null);
-        const tx = dbInstance.transaction(STORE_AUDIOS, 'readonly');
-        const req = tx.objectStore(STORE_AUDIOS).get(id);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
-      });
-    }
-
-    /*************************************************************************
-     * 3. Утилиты дат, парсинг координат и Toast
-     *************************************************************************/
-    function toDateISO(date) {
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    }
-    function toTimeStr(date) {
-      return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-    }
-    function formatDateRu(isoStr) {
-      const [y, m, d] = isoStr.split('-').map(Number);
-      const dt = new Date(y, m - 1, d);
-      const todayIso = toDateISO(new Date());
-      const yest = new Date(); yest.setDate(yest.getDate() - 1);
-      const formatted = dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-      if (isoStr === todayIso) return `Сегодня · ${formatted}`;
-      if (isoStr === toDateISO(yest)) return `Вчера · ${formatted}`;
-      return formatted;
-    }
-    function pluralNotes(n) {
-      const m10 = n % 10, m100 = n % 100;
-      if (m100 >= 11 && m100 <= 19) return `${n} записей`;
-      if (m10 === 1) return `${n} запись`;
-      if (m10 >= 2 && m10 <= 4) return `${n} записи`;
-      return `${n} записей`;
-    }
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-    function formatTimer(sec) {
-      return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-    }
-    function parseManualCoords(input) {
-      const match = input.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-      if (!match) return null;
-      const lat = parseFloat(match[1]);
-      const lng = parseFloat(match[2]);
-      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-        return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
-      }
-      return null;
-    }
-
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toastContainer');
-      const colors = {
-        success: 'bg-emerald-600 text-white',
-        error: 'bg-red-600 text-white',
-        warning: 'bg-amber-500 text-white',
-        info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-2xl shadow-lg text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
-      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
-      container.appendChild(el);
-      requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
-      setTimeout(() => {
-        el.classList.add('opacity-0', '-translate-y-2');
-        setTimeout(() => el.remove(), 300);
-      }, 3200);
-    }
-
-    /*************************************************************************
-     * 4. Состояние приложения
-     *************************************************************************/
-    const state = {
-      notes: [],
-      mode: 'text',
-      draftTags: [],
-      draftGeo: null,
-      draftAudioBlob: null,
-      draftAudioUrl: null,
-      activeDatePreset: 'all',
-      dateFrom: '',
-      dateTo: '',
-      activeTypeFilter: 'all',
-      activeTagFilter: '',
-      searchQuery: '',
-      sortOrder: 'newest',
-      editingNoteId: null,
-      deletingNoteId: null,
-      isRecording: false,
-      isPaused: false,
-      recordSeconds: 0,
-      recordTimerId: null,
-      recognition: null,
-      mediaRecorder: null,
-      audioChunks: [],
-      audioObjectUrls: new Map()
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (msg, type = "") => {
+      const el = $("status");
+      el.textContent = msg;
+      el.className = "status " + type;
     };
 
-    function createDemoNotes() {
-      const now = new Date();
-      const yest = new Date(now); yest.setDate(yest.getDate() - 1);
-      return [
-        {
-          id: 'demo-1',
-          type: 'voice',
-          text: 'Пример голосовой заметки: установите приложение на экран смартфона через меню браузера, чтобы микрофон и геолокация работали без ограничений.',
-          dateISO: toDateISO(now),
-          timeStr: '11:20',
-          timestamp: now.getTime() - 1000 * 60 * 60,
-          tags: ['подсказка', 'pwa'],
-          geo: { lat: 55.755826, lng: 37.6173, placeName: 'Москва, центр', accuracy: null },
-          hasAudio: false,
-          duration: 12
-        },
-        {
-          id: 'demo-2',
-          type: 'text',
-          text: 'Идея на неделю: разобрать все заметки по тегам и сделать экспорт резервной копии в JSON.',
-          dateISO: toDateISO(yest),
-          timeStr: '19:05',
-          timestamp: yest.getTime(),
-          tags: ['планы', 'работа'],
-          geo: null,
-          hasAudio: false,
-          duration: 0
-        }
-      ];
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
     }
 
-    async function loadNotes() {
-      const list = await dbGetAllNotes();
-      if (list.length > 0) {
-        state.notes = list;
-      } else {
-        const demos = createDemoNotes();
-        state.notes = demos;
-        for (const n of demos) await dbPutNote(n);
+    async function saveNoteToDB(note) {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put(note);
+      return new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    }
+
+    async function getAllNotes() {
+      const tx = db.transaction(STORE, "readonly");
+      const req = tx.objectStore(STORE).getAll();
+      return new Promise((res, rej) => { req.onsuccess = () => res(req.result.reverse()); req.onerror = () => rej(req.error); });
+    }
+
+    function getGeo() {
+      return new Promise((resolve) => {
+        if (!$("geoCheck").checked || !navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(
+          (p) => resolve(`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`),
+          () => resolve(null),
+          { timeout: 5000 }
+        );
+      });
+    }
+
+    function startLiveSpeech() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        setStatus("Ошибка: SpeechRecognition не поддерживается в этом браузере.", "err");
+        return;
       }
-    }
-
-    /*************************************************************************
-     * 5. Тема и часы
-     *************************************************************************/
-    function applyTheme(theme) {
-      const isDark = theme === 'dark';
-      document.documentElement.classList.toggle('dark', isDark);
-      document.getElementById('themeIcon').className = isDark ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-      document.getElementById('themeColorMeta').content = isDark ? '#0f172a' : '#4f46e5';
-      localStorage.setItem(THEME_KEY, theme);
-    }
-
-    function initTheme() {
-      const saved = localStorage.getItem(THEME_KEY);
-      if (saved) applyTheme(saved);
-      else if (window.matchMedia('(prefers-color-scheme: dark)').matches) applyTheme('dark');
-      else applyTheme('light');
-    }
-
-    function updateLiveClock() {
-      const now = new Date();
-      document.getElementById('liveDateBadge').innerHTML = `<i class="fa-regular fa-calendar mr-1"></i>${formatDateRu(toDateISO(now))}`;
-      document.getElementById('liveTimeBadge').innerHTML = `<i class="fa-regular fa-clock mr-1"></i>${toTimeStr(now)}`;
-    }
-
-    /*************************************************************************
-     * 6. Голосовая запись, Web Speech API (ru-RU) и диагностика
-     *************************************************************************/
-    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    function showVoiceDiag(title, desc) {
-      document.getElementById('voiceDiagTitle').textContent = title;
-      document.getElementById('voiceDiagDesc').textContent = desc;
-      document.getElementById('voiceDiagBox').classList.remove('hidden');
-    }
-    function hideVoiceDiag() {
-      document.getElementById('voiceDiagBox').classList.add('hidden');
-    }
-
-    function setMode(mode) {
-      state.mode = mode;
-      const tabText = document.getElementById('tabTextBtn');
-      const tabVoice = document.getElementById('tabVoiceBtn');
-      const voicePanel = document.getElementById('voicePanel');
-      const noteInput = document.getElementById('noteTextInput');
-
-      if (mode === 'voice') {
-        tabVoice.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-300 flex items-center gap-2';
-        tabText.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-2';
-        voicePanel.classList.remove('hidden');
-        noteInput.placeholder = 'Здесь появится живая транскрибация (можно редактировать)...';
-        if (!SpeechRecognitionAPI) {
-          showVoiceDiag(
-            'Web Speech API не поддерживается',
-            'Ваш браузер не поддерживает автоматическую транскрибацию. Используйте Google Chrome или Safari (iOS) и откройте приложение по HTTPS.'
-          );
-        }
-      } else {
-        tabText.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition bg-white dark:bg-slate-700 shadow-sm text-indigo-600 dark:text-indigo-300 flex items-center gap-2';
-        tabVoice.className = 'px-4 py-2 rounded-xl text-sm font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-2';
-        voicePanel.classList.add('hidden');
-        noteInput.placeholder = 'Напишите вашу заметку...';
+      if (liveActive && recognition) {
+        recognition.stop();
+        liveActive = false;
+        $("liveBtn").textContent = "Живая расшифровка";
+        return;
       }
-    }
+      recognition = new SR();
+      recognition.lang = "ru-RU";
+      recognition.interimResults = true;
+      recognition.continuous = true;
+      const baseText = $("textInput").value;
 
-    function quickAction(mode) {
-      setMode(mode);
-      document.getElementById('composerSection').scrollIntoView({ behavior: 'smooth' });
-      if (mode === 'voice' && !state.isRecording) {
-        setTimeout(() => startRecording(), 350);
-      } else {
-        document.getElementById('noteTextInput').focus();
-      }
-    }
-
-    function startTimer() {
-      stopTimer();
-      state.recordTimerId = setInterval(() => {
-        if (!state.isPaused) {
-          state.recordSeconds += 1;
-          document.getElementById('recordTimer').textContent = formatTimer(state.recordSeconds);
-        }
-      }, 1000);
-    }
-    function stopTimer() {
-      if (state.recordTimerId) {
-        clearInterval(state.recordTimerId);
-        state.recordTimerId = null;
+      recognition.onresult = (e) => {
+        let transcript = "";
+        for (let i = 0; i < e.results.length; i++) transcript += e.results[i][0].transcript;
+        $("textInput").value = (baseText ? baseText + " " : "") + transcript.trim();
+      };
+      recognition.onerror = (e) => {
+        liveActive = false;
+        $("liveBtn").textContent = "Живая расшифровка";
+        setStatus("Код ошибки SpeechRecognition: " + e.error, "err");
+      };
+      recognition.onend = () => {
+        liveActive = false;
+        $("liveBtn").textContent = "Живая расшифровка";
+      };
+      try {
+        recognition.start();
+        liveActive = true;
+        $("liveBtn").textContent = "Стоп расшифровка";
+        setStatus("Живая расшифровка запущена...", "ok");
+      } catch (err) {
+        setStatus("Не удалось запустить расшифровку: " + err.message, "err");
       }
     }
 
     async function toggleRecording() {
-      if (state.isRecording) stopRecording();
-      else await startRecording();
-    }
-
-    async function startRecording() {
-      hideVoiceDiag();
-      state.isRecording = true;
-      state.isPaused = false;
-      state.recordSeconds = 0;
-      state.audioChunks = [];
-      clearDraftAudio();
-
-      document.getElementById('recordTimer').textContent = '00:00';
-      document.getElementById('recordBtn').classList.add('animate-pulse-ring', 'bg-red-600');
-      document.getElementById('recordBtnIcon').className = 'fa-solid fa-stop text-2xl';
-      document.getElementById('pauseBtn').classList.remove('hidden');
-      document.getElementById('pauseBtnIcon').className = 'fa-solid fa-pause';
-      document.getElementById('eqVisualizer').classList.remove('hidden');
-      document.getElementById('eqVisualizer').classList.add('flex');
-      document.getElementById('recordStatusText').textContent = 'Идёт запись... Говорите чётко в микрофон.';
-
-      let micOk = false;
-      // 1) MediaRecorder
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          micOk = true;
-          const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-          state.mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-          state.mediaRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
-          };
-          state.mediaRecorder.onstop = () => {
-            if (state.audioChunks.length > 0) {
-              const blob = new Blob(state.audioChunks, { type: state.mediaRecorder.mimeType || 'audio/webm' });
-              state.draftAudioBlob = blob;
-              state.draftAudioUrl = URL.createObjectURL(blob);
-              document.getElementById('audioPreview').src = state.draftAudioUrl;
-              document.getElementById('audioPreviewWrap').classList.remove('hidden');
-            }
-            stream.getTracks().forEach((t) => t.stop());
-          };
-          state.mediaRecorder.start(250);
-        } catch (err) {
-          showVoiceDiag(
-            'Доступ к микрофону заблокирован',
-            err.name === 'NotAllowedError'
-              ? 'Разрешите доступ к микрофону в настройках браузера или откройте приложение вне iframe чата по HTTPS.'
-              : `Ошибка микрофона: ${err.message || err.name}. Откройте страницу напрямую в браузере.`
-          );
-        }
-      } else {
-        showVoiceDiag(
-          'Микрофон недоступен в этом контексте',
-          'Браузер разрешает запись аудио только на защищённых страницах (HTTPS) или вне встроенного окна (iframe).'
-        );
-      }
-
-      // 2) Web Speech API (ru-RU)
-      let speechOk = false;
-      if (SpeechRecognitionAPI) {
-        try {
-          const rec = new SpeechRecognitionAPI();
-          rec.lang = 'ru-RU';
-          rec.continuous = true;
-          rec.interimResults = true;
-
-          rec.onresult = (event) => {
-            let interim = '';
-            let finalChunk = '';
-            for (let i = event.resultIndex; i < event.results.length; i++) {
-              const transcript = event.results[i][0].transcript;
-              if (event.results[i].isFinal) finalChunk += transcript + ' ';
-              else interim += transcript;
-            }
-            const input = document.getElementById('noteTextInput');
-            if (finalChunk) {
-              input.value = (input.value ? input.value.trimEnd() + ' ' : '') + finalChunk.trim();
-            }
-            const badge = document.getElementById('interimBadge');
-            if (interim.trim()) {
-              document.getElementById('interimText').textContent = interim.trim();
-              badge.classList.remove('hidden');
-            } else {
-              badge.classList.add('hidden');
-            }
-          };
-
-          rec.onerror = (e) => {
-            if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-              showVoiceDiag(
-                'Транскрибация заблокирована браузером',
-                'Доступ к распознаванию речи отклонён. Откройте приложение в отдельном окне Chrome/Safari по HTTPS и разрешите микрофон.'
-              );
-            } else if (e.error === 'network') {
-              showVoiceDiag('Нет сети для распознавания речи', 'Проверьте подключение к интернету для работы Web Speech API.');
-            }
-          };
-
-          rec.onend = () => {
-            if (state.isRecording && !state.isPaused) {
-              try { rec.start(); } catch {}
-            }
-          };
-
-          state.recognition = rec;
-          rec.start();
-          speechOk = true;
-        } catch (err) {
-          console.warn('SpeechRecognition start error:', err);
-        }
-      }
-
-      if (!micOk && !speechOk) {
-        stopRecording();
-        document.getElementById('recordStatusText').textContent = 'Запись не запущена. См. диагностику выше.';
-      } else {
-        startTimer();
-      }
-    }
-
-    function togglePauseRecording() {
-      if (!state.isRecording) return;
-      state.isPaused = !state.isPaused;
-      const pauseIcon = document.getElementById('pauseBtnIcon');
-      const eq = document.getElementById('eqVisualizer');
-      if (state.isPaused) {
-        pauseIcon.className = 'fa-solid fa-play';
-        eq.classList.add('hidden'); eq.classList.remove('flex');
-        document.getElementById('recordStatusText').textContent = 'Запись на паузе';
-        if (state.mediaRecorder?.state === 'recording') state.mediaRecorder.pause();
-        if (state.recognition) try { state.recognition.stop(); } catch {}
-      } else {
-        pauseIcon.className = 'fa-solid fa-pause';
-        eq.classList.remove('hidden'); eq.classList.add('flex');
-        document.getElementById('recordStatusText').textContent = 'Идёт запись... Говорите чётко.';
-        if (state.mediaRecorder?.state === 'paused') state.mediaRecorder.resume();
-        if (state.recognition) try { state.recognition.start(); } catch {}
-      }
-    }
-
-    function stopRecording() {
-      state.isRecording = false;
-      state.isPaused = false;
-      stopTimer();
-      document.getElementById('recordBtn').classList.remove('animate-pulse-ring', 'bg-red-600');
-      document.getElementById('recordBtnIcon').className = 'fa-solid fa-microphone text-2xl';
-      document.getElementById('pauseBtn').classList.add('hidden');
-      document.getElementById('eqVisualizer').classList.add('hidden');
-      document.getElementById('eqVisualizer').classList.remove('flex');
-      document.getElementById('interimBadge').classList.add('hidden');
-      document.getElementById('recordStatusText').textContent = 'Запись остановлена. Проверьте текст и нажмите «Сохранить заметку».';
-
-      if (state.recognition) {
-        try { state.recognition.stop(); } catch {}
-        state.recognition = null;
-      }
-      if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
-        try { state.mediaRecorder.stop(); } catch {}
-      }
-    }
-
-    function clearDraftAudio() {
-      if (state.draftAudioUrl) URL.revokeObjectURL(state.draftAudioUrl);
-      state.draftAudioBlob = null;
-      state.draftAudioUrl = null;
-      document.getElementById('audioPreview').removeAttribute('src');
-      document.getElementById('audioPreviewWrap').classList.add('hidden');
-    }
-
-    /*************************************************************************
-     * 7. Теги и геолокация (авто + ручной ввод)
-     *************************************************************************/
-    function addDraftTag(raw) {
-      const cleaned = raw.replace(/^#/, '').trim().toLowerCase();
-      if (!cleaned) return;
-      if (!state.draftTags.includes(cleaned)) {
-        state.draftTags.push(cleaned);
-        renderDraftTags();
-      }
-    }
-    function removeDraftTag(tag) {
-      state.draftTags = state.draftTags.filter((t) => t !== tag);
-      renderDraftTags();
-    }
-    function renderDraftTags() {
-      document.getElementById('draftTagsContainer').innerHTML = state.draftTags.map((tag) => `
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
-          #${escapeHtml(tag)}
-          <button type="button" onclick="removeDraftTag('${escapeHtml(tag)}')" class="hover:text-red-500"><i class="fa-solid fa-xmark"></i></button>
-        </span>
-      `).join('');
-    }
-
-    function detectGeolocation(silent = false) {
-      const errBox = document.getElementById('geoErrorBox');
-      const errText = document.getElementById('geoErrorText');
-      errBox.classList.add('hidden');
-
-      if (!navigator.geolocation) {
-        if (!silent) {
-          errText.textContent = 'Геолокация не поддерживается. Введите место или координаты вручную в поле справа (например: 55.75, 37.61).';
-          errBox.classList.remove('hidden');
-        }
+      if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.stop();
+        clearInterval(recTimer);
+        $("recBtn").textContent = "Записать голос";
+        $("recBtn").classList.remove("danger");
+        $("recBtn").classList.add("primary");
         return;
       }
-      const icon = document.getElementById('geoBtnIcon');
-      icon.className = 'fa-solid fa-spinner fa-spin';
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          icon.className = 'fa-solid fa-location-dot';
-          const lat = Number(pos.coords.latitude.toFixed(6));
-          const lng = Number(pos.coords.longitude.toFixed(6));
-          const accuracy = Math.round(pos.coords.accuracy || 0);
-          const manual = document.getElementById('manualGeoInput').value.trim();
-          const placeName = manual && !parseManualCoords(manual) ? manual : '';
-          state.draftGeo = { lat, lng, placeName, accuracy };
-          renderDraftGeo();
-          if (!silent) showToast('Геопозиция определена!', 'success');
-        },
-        (err) => {
-          icon.className = 'fa-solid fa-location-dot';
-          if (!silent) {
-            errText.textContent = err.code === 1
-              ? 'Доступ к геолокации заблокирован (частая причина — окно iframe). Введите место или координаты вручную в поле рядом.'
-              : 'Не удалось получить координаты. Вы можете указать место или координаты вручную (например: «Москва, центр» или 55.75, 37.61).';
-            errBox.classList.remove('hidden');
-          }
-        },
-        { enableHighAccuracy: true, timeout: 10000 }
-      );
-    }
-
-    function renderDraftGeo() {
-      const badge = document.getElementById('draftGeoBadge');
-      const text = document.getElementById('draftGeoText');
-      if (state.draftGeo) {
-        const place = state.draftGeo.placeName ? `${state.draftGeo.placeName} · ` : '';
-        const coords = state.draftGeo.lat !== null ? `${state.draftGeo.lat}, ${state.draftGeo.lng}` : '';
-        const acc = state.draftGeo.accuracy ? ` (±${state.draftGeo.accuracy}м)` : '';
-        text.textContent = `${place}${coords}${acc}`;
-        badge.classList.remove('hidden');
-        badge.classList.add('flex');
-      } else {
-        badge.classList.add('hidden');
-        badge.classList.remove('flex');
-      }
-    }
-
-    /*************************************************************************
-     * 8. Сохранение заметки
-     *************************************************************************/
-    async function saveNewNote() {
-      if (state.isRecording) stopRecording();
-
-      const text = document.getElementById('noteTextInput').value.trim();
-      const hasAudio = Boolean(state.draftAudioBlob);
-      if (!text && !hasAudio) {
-        showToast('Введите текст или запишите голосовое сообщение.', 'warning');
-        return;
-      }
-
-      const now = new Date();
-      const id = 'note-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
-
-      // Обработка ручной или авто геолокации
-      const manualVal = document.getElementById('manualGeoInput').value.trim();
-      let geo = null;
-      if (state.draftGeo) {
-        geo = { ...state.draftGeo };
-        if (manualVal && !parseManualCoords(manualVal)) geo.placeName = manualVal;
-      } else if (manualVal) {
-        const parsed = parseManualCoords(manualVal);
-        geo = parsed
-          ? { lat: parsed.lat, lng: parsed.lng, placeName: '', accuracy: null }
-          : { lat: null, lng: null, placeName: manualVal, accuracy: null };
-      }
-
-      const newNote = {
-        id,
-        type: state.mode === 'voice' || hasAudio ? 'voice' : 'text',
-        text,
-        dateISO: toDateISO(now),
-        timeStr: toTimeStr(now),
-        timestamp: now.getTime(),
-        tags: [...state.draftTags],
-        geo,
-        hasAudio,
-        duration: state.recordSeconds || 0
-      };
-
-      if (hasAudio) await saveAudioBlob(id, state.draftAudioBlob);
-      await dbPutNote(newNote);
-      state.notes.unshift(newNote);
-
-      // Сброс формы
-      document.getElementById('noteTextInput').value = '';
-      document.getElementById('manualGeoInput').value = '';
-      document.getElementById('tagInput').value = '';
-      document.getElementById('geoErrorBox').classList.add('hidden');
-      state.draftTags = [];
-      state.draftGeo = null;
-      state.recordSeconds = 0;
-      document.getElementById('recordTimer').textContent = '00:00';
-      clearDraftAudio();
-      renderDraftTags();
-      renderDraftGeo();
-
-      showToast('Заметка сохранена!', 'success');
-      renderFeed();
-    }
-
-    /*************************************************************************
-     * 9. Фильтрация и рендеринг ленты
-     *************************************************************************/
-    function getFilteredNotes() {
-      const q = state.searchQuery.trim().toLowerCase();
-      const now = new Date();
-      const todayIso = toDateISO(now);
-      const yest = new Date(now); yest.setDate(yest.getDate() - 1);
-      const yesterdayIso = toDateISO(yest);
-      const weekAgo = new Date(now); weekAgo.setDate(weekAgo.getDate() - 7);
-      const weekAgoIso = toDateISO(weekAgo);
-
-      return state.notes
-        .filter((n) => {
-          if (state.activeTypeFilter === 'voice' && n.type !== 'voice') return false;
-          if (state.activeTypeFilter === 'text' && n.type !== 'text') return false;
-          if (state.activeTypeFilter === 'geo' && !n.geo) return false;
-          if (state.activeTagFilter && !(n.tags || []).includes(state.activeTagFilter)) return false;
-
-          if (state.activeDatePreset === 'today' && n.dateISO !== todayIso) return false;
-          if (state.activeDatePreset === 'yesterday' && n.dateISO !== yesterdayIso) return false;
-          if (state.activeDatePreset === 'week' && n.dateISO < weekAgoIso) return false;
-          if (state.dateFrom && n.dateISO < state.dateFrom) return false;
-          if (state.dateTo && n.dateISO > state.dateTo) return false;
-
-          if (q) {
-            const hay = [n.text || '', ...(n.tags || []), n.geo?.placeName || '', n.dateISO || '', formatDateRu(n.dateISO || '')].join(' ').toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        })
-        .sort((a, b) => state.sortOrder === 'newest' ? b.timestamp - a.timestamp : a.timestamp - b.timestamp);
-    }
-
-    function renderAllTagsBar() {
-      const tags = [...new Set(state.notes.flatMap((n) => n.tags || []))].sort();
-      const wrap = document.getElementById('allTagsWrap');
-      const list = document.getElementById('allTagsList');
-      if (tags.length === 0) {
-        wrap.classList.add('hidden');
-        return;
-      }
-      wrap.classList.remove('hidden');
-      list.innerHTML = tags.map((t) => {
-        const active = state.activeTagFilter === t;
-        return `<button onclick="toggleTagFilter('${escapeHtml(t)}')" class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium transition ${active ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">#${escapeHtml(t)}</button>`;
-      }).join('');
-    }
-
-    function toggleTagFilter(tag) {
-      state.activeTagFilter = state.activeTagFilter === tag ? '' : tag;
-      renderFeed();
-    }
-
-    function updateFilterChipStyles() {
-      document.querySelectorAll('.date-chip').forEach((btn) => {
-        const active = btn.dataset.datePreset === state.activeDatePreset;
-        btn.className = active
-          ? 'date-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-indigo-600 text-white'
-          : 'date-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-      });
-      document.querySelectorAll('.type-chip').forEach((btn) => {
-        const active = btn.dataset.type === state.activeTypeFilter;
-        btn.className = active
-          ? 'type-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-800 dark:bg-white text-white dark:text-slate-900'
-          : 'type-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-      });
-    }
-
-    async function renderFeed() {
-      renderAllTagsBar();
-      const feed = document.getElementById('notesFeed');
-      const filtered = getFilteredNotes();
-
-      if (filtered.length === 0) {
-        feed.innerHTML = `
-          <div class="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center space-y-2">
-            <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto text-xl">
-              <i class="fa-regular fa-note-sticky"></i>
-            </div>
-            <h3 class="text-base font-semibold">Заметок не найдено</h3>
-            <p class="text-sm text-slate-500 dark:text-slate-400">Измените фильтры или создайте новую запись выше.</p>
-          </div>
-        `;
-        return;
-      }
-
-      const groups = new Map();
-      for (const n of filtered) {
-        if (!groups.has(n.dateISO)) groups.set(n.dateISO, []);
-        groups.get(n.dateISO).push(n);
-      }
-
-      let html = '';
-      for (const [dateISO, items] of groups.entries()) {
-        html += `
-          <div class="space-y-3">
-            <div class="flex items-center justify-between px-1">
-              <div class="flex items-center gap-2">
-                <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/50">
-                  <i class="fa-regular fa-calendar mr-1.5"></i>${formatDateRu(dateISO)}
-                </span>
-                <span class="text-xs text-slate-400 font-medium">${pluralNotes(items.length)}</span>
-              </div>
-              <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">${dateISO}</span>
-            </div>
-            <div class="grid grid-cols-1 gap-3">
-              ${items.map((n) => renderNoteCard(n)).join('')}
-            </div>
-          </div>
-        `;
-      }
-      feed.innerHTML = html;
-
-      // Подгрузка аудио из IndexedDB
-      for (const n of filtered) {
-        if (n.hasAudio) {
-          const el = document.getElementById(`audio-${n.id}`);
-          if (el) {
-            let url = state.audioObjectUrls.get(n.id);
-            if (!url) {
-              const blob = await getAudioBlob(n.id);
-              if (blob) {
-                url = URL.createObjectURL(blob);
-                state.audioObjectUrls.set(n.id, url);
-              }
-            }
-            if (url) el.src = url;
-          }
-        }
-      }
-    }
-
-    function renderNoteCard(note) {
-      const isVoice = note.type === 'voice';
-      const typeBadge = isVoice
-        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300"><i class="fa-solid fa-microphone"></i> Голосовая${note.duration ? ' · ' + formatTimer(note.duration) : ''}</span>`
-        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-300"><i class="fa-solid fa-align-left"></i> Текстовая</span>`;
-
-      const tagsHtml = (note.tags?.length)
-        ? `<div class="flex flex-wrap gap-1.5">${note.tags.map((t) => `<button onclick="toggleTagFilter('${escapeHtml(t)}')" class="px-2 py-0.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition">#${escapeHtml(t)}</button>`).join('')}</div>`
-        : '';
-
-      let geoHtml = '';
-      if (note.geo) {
-        const hasCoords = note.geo.lat !== null && note.geo.lng !== null && note.geo.lat !== undefined;
-        const label = note.geo.placeName || `${note.geo.lat}, ${note.geo.lng}`;
-        if (hasCoords) {
-          const yandexUrl = `https://yandex.ru/maps/?pt=${note.geo.lng},${note.geo.lat}&z=15&l=map`;
-          const gmapsUrl = `https://www.google.com/maps?q=${note.geo.lat},${note.geo.lng}`;
-          const osmUrl = `https://www.openstreetmap.org/?mlat=${note.geo.lat}&mlon=${note.geo.lng}#map=15/${note.geo.lat}/${note.geo.lng}`;
-          geoHtml = `
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
-                <i class="fa-solid fa-location-dot"></i> ${escapeHtml(label)}
-              </span>
-              <a href="${yandexUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-slate-600 dark:text-slate-300 transition">Яндекс</a>
-              <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-slate-600 dark:text-slate-300 transition">Google</a>
-              <a href="${osmUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-slate-600 dark:text-slate-300 transition">OSM</a>
-            </div>
-          `;
-        } else {
-          geoHtml = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(label)}</span>`;
-        }
-      }
-
-      return `
-        <article class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2">
-              ${typeBadge}
-              <span class="text-xs font-medium text-slate-500 dark:text-slate-400"><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(note.timeStr)}</span>
-            </div>
-            <div class="flex items-center gap-1">
-              <button onclick="copyNoteText('${note.id}')" class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition" title="Копировать">
-                <i class="fa-regular fa-copy"></i>
-              </button>
-              <button onclick="openEditModal('${note.id}')" class="p-2 rounded-xl text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/50 transition" title="Редактировать">
-                <i class="fa-regular fa-pen-to-square"></i>
-              </button>
-              <button onclick="openDeleteModal('${note.id}')" class="p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 transition" title="Удалить">
-                <i class="fa-regular fa-trash-can"></i>
-              </button>
-            </div>
-          </div>
-          ${note.text ? `<p class="text-sm sm:text-base text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">${escapeHtml(note.text)}</p>` : ''}
-          ${note.hasAudio ? `<div class="pt-1"><audio id="audio-${note.id}" controls preload="metadata"></audio></div>` : ''}
-          ${(tagsHtml || geoHtml) ? `<div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">${tagsHtml}${geoHtml}</div>` : ''}
-        </article>
-      `;
-    }
-
-    /*************************************************************************
-     * 10. Копирование, редактирование, удаление, экспорт и импорт
-     *************************************************************************/
-    function copyNoteText(id) {
-      const note = state.notes.find((n) => n.id === id);
-      if (!note?.text) return showToast('Нет текста для копирования.', 'warning');
-      const ta = document.createElement('textarea');
-      ta.value = note.text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); showToast('Текст скопирован', 'success'); }
-      catch { showToast('Не удалось скопировать', 'error'); }
-      ta.remove();
-    }
-
-    function openEditModal(id) {
-      const note = state.notes.find((n) => n.id === id);
-      if (!note) return;
-      state.editingNoteId = id;
-      document.getElementById('editTextInput').value = note.text || '';
-      document.getElementById('editTagsInput').value = (note.tags || []).join(', ');
-      document.getElementById('editPlaceInput').value = note.geo?.placeName || (note.geo?.lat !== null && note.geo?.lat !== undefined ? `${note.geo.lat}, ${note.geo.lng}` : '');
-      document.getElementById('editModal').classList.remove('hidden');
-    }
-    function closeEditModal() {
-      state.editingNoteId = null;
-      document.getElementById('editModal').classList.add('hidden');
-    }
-    async function saveEditedNote() {
-      const note = state.notes.find((n) => n.id === state.editingNoteId);
-      if (!note) return;
-      note.text = document.getElementById('editTextInput').value.trim();
-      note.tags = document.getElementById('editTagsInput').value.split(',').map((t) => t.replace(/^#/, '').trim().toLowerCase()).filter(Boolean);
-      const placeVal = document.getElementById('editPlaceInput').value.trim();
-      if (placeVal) {
-        const parsed = parseManualCoords(placeVal);
-        if (parsed) note.geo = { lat: parsed.lat, lng: parsed.lng, placeName: '', accuracy: null };
-        else if (note.geo) note.geo.placeName = placeVal;
-        else note.geo = { lat: null, lng: null, placeName: placeVal, accuracy: null };
-      }
-      await dbPutNote(note);
-      closeEditModal();
-      renderFeed();
-      showToast('Изменения сохранены', 'success');
-    }
-
-    function openDeleteModal(id) {
-      state.deletingNoteId = id;
-      document.getElementById('deleteModal').classList.remove('hidden');
-    }
-    function closeDeleteModal() {
-      state.deletingNoteId = null;
-      document.getElementById('deleteModal').classList.add('hidden');
-    }
-    async function confirmDeleteNote() {
-      const id = state.deletingNoteId;
-      if (!id) return;
-      await dbDeleteNote(id);
-      const url = state.audioObjectUrls.get(id);
-      if (url) { URL.revokeObjectURL(url); state.audioObjectUrls.delete(id); }
-      state.notes = state.notes.filter((n) => n.id !== id);
-      closeDeleteModal();
-      renderFeed();
-      showToast('Заметка удалена', 'info');
-    }
-
-    function downloadFile(filename, content, mime) {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = filename;
-      document.body.appendChild(a); a.click(); a.remove();
-      URL.revokeObjectURL(url);
-    }
-
-    function exportJSON() {
-      downloadFile(`zametki-${toDateISO(new Date())}.json`, JSON.stringify(state.notes, null, 2), 'application/json;charset=utf-8');
-      showToast('Экспорт в JSON выполнен', 'success');
-    }
-
-    function exportTXT() {
-      const lines = state.notes.map((n) => {
-        const header = `[${n.dateISO} ${n.timeStr}] (${n.type === 'voice' ? 'Голосовая' : 'Текстовая'})`;
-        const tags = n.tags?.length ? `\nТеги: ${n.tags.map((t) => '#' + t).join(' ')}` : '';
-        const geo = n.geo ? `\nМесто: ${n.geo.placeName || ''} ${n.geo.lat !== null ? `(${n.geo.lat}, ${n.geo.lng})` : ''}` : '';
-        return `${header}\n${n.text || '(только аудио)'}${tags}${geo}\n${'-'.repeat(40)}`;
-      });
-      downloadFile(`zametki-${toDateISO(new Date())}.txt`, lines.join('\n\n'), 'text/plain;charset=utf-8');
-      showToast('Экспорт в TXT выполнен', 'success');
-    }
-
-    async function handleImportJSON(file) {
       try {
-        const text = await file.text();
-        const data = JSON.parse(text);
-        if (!Array.isArray(data)) throw new Error('Неверный формат файла');
-        let added = 0;
-        for (const item of data) {
-          if (!item || !item.id || !item.dateISO) continue;
-          const exists = state.notes.some((n) => n.id === item.id);
-          if (!exists) {
-            await dbPutNote(item);
-            state.notes.push(item);
-            added++;
-          }
-        }
-        renderFeed();
-        showToast(`Импортировано новых заметок: ${added}`, 'success');
-      } catch {
-        showToast('Ошибка импорта: выберите корректный JSON-файл.', 'error');
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          currentBlob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          $("player").src = URL.createObjectURL(currentBlob);
+          $("player").style.display = "block";
+          $("transcribeFileBtn").disabled = false;
+          setStatus("Аудио записано. Можно расшифровать или сохранить заметку.", "ok");
+        };
+        mediaRecorder.start();
+        recSec = 0;
+        $("timer").textContent = "00:00";
+        recTimer = setInterval(() => {
+          recSec++;
+          const m = String(Math.floor(recSec / 60)).padStart(2, "0");
+          const s = String(recSec % 60).padStart(2, "0");
+          $("timer").textContent = `${m}:${s}`;
+        }, 1000);
+        $("recBtn").textContent = "Остановить запись";
+        $("recBtn").classList.remove("primary");
+        $("recBtn").classList.add("danger");
+        setStatus("Идёт запись голоса...", "ok");
+      } catch (err) {
+        setStatus("Ошибка доступа к микрофону: " + err.name, "err");
       }
     }
 
-    /*************************************************************************
-     * 11. Инициализация событий
-     *************************************************************************/
-    document.addEventListener('DOMContentLoaded', async () => {
-      initPwaManifest();
-      initTheme();
-      await initIndexedDB();
-      await loadNotes();
-      updateLiveClock();
-      setInterval(updateLiveClock, 15000);
-
-      // PWA установка
-      document.getElementById('installPwaBtn').addEventListener('click', openInstallModal);
-      document.getElementById('openInstallFromBanner').addEventListener('click', openInstallModal);
-      document.getElementById('closeInstallModalBtn').addEventListener('click', closeInstallModal);
-      document.getElementById('okInstallModalBtn').addEventListener('click', closeInstallModal);
-      document.getElementById('voiceHelpBtn').addEventListener('click', openInstallModal);
-      document.getElementById('nativeInstallBtn').addEventListener('click', async () => {
-        if (!deferredInstallPrompt) return;
-        deferredInstallPrompt.prompt();
-        await deferredInstallPrompt.userChoice;
-        deferredInstallPrompt = null;
-        document.getElementById('nativeInstallBtn').classList.add('hidden');
-        closeInstallModal();
-      });
-
-      // Тема
-      document.getElementById('themeToggleBtn').addEventListener('click', () => {
-        applyTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
-      });
-
-      // Меню данных (экспорт/импорт)
-      const backupBtn = document.getElementById('backupMenuBtn');
-      const backupDropdown = document.getElementById('backupDropdown');
-      backupBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        backupDropdown.classList.toggle('hidden');
-      });
-      document.addEventListener('click', () => backupDropdown.classList.add('hidden'));
-      document.getElementById('exportJsonBtn').addEventListener('click', exportJSON);
-      document.getElementById('exportTxtBtn').addEventListener('click', exportTXT);
-      document.getElementById('importJsonBtn').addEventListener('click', () => document.getElementById('importFileInput').click());
-      document.getElementById('importFileInput').addEventListener('change', (e) => {
-        if (e.target.files?.[0]) handleImportJSON(e.target.files[0]);
-        e.target.value = '';
-      });
-
-      // Авто-геолокация
-      const autoGeoToggle = document.getElementById('autoGeoToggle');
-      autoGeoToggle.checked = localStorage.getItem(AUTO_GEO_KEY) === 'true';
-      autoGeoToggle.addEventListener('change', (e) => {
-        localStorage.setItem(AUTO_GEO_KEY, e.target.checked);
-        if (e.target.checked) detectGeolocation(false);
-      });
-
-      // Вкладки и запись
-      document.getElementById('tabTextBtn').addEventListener('click', () => setMode('text'));
-      document.getElementById('tabVoiceBtn').addEventListener('click', () => setMode('voice'));
-      document.getElementById('recordBtn').addEventListener('click', toggleRecording);
-      document.getElementById('pauseBtn').addEventListener('click', togglePauseRecording);
-      document.getElementById('retryVoiceBtn').addEventListener('click', startRecording);
-      document.getElementById('clearAudioBtn').addEventListener('click', clearDraftAudio);
-
-      // Теги
-      const tagInput = document.getElementById('tagInput');
-      tagInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ',') {
-          e.preventDefault();
-          addDraftTag(tagInput.value);
-          tagInput.value = '';
-        }
-      });
-      document.getElementById('addTagBtn').addEventListener('click', () => {
-        addDraftTag(tagInput.value);
-        tagInput.value = '';
-      });
-
-      // Геолокация
-      document.getElementById('getGeoBtn').addEventListener('click', () => detectGeolocation(false));
-      document.getElementById('clearGeoBtn').addEventListener('click', () => {
-        state.draftGeo = null;
-        renderDraftGeo();
-      });
-
-      // Сохранение
-      document.getElementById('saveNoteBtn').addEventListener('click', saveNewNote);
-
-      // Поиск и фильтры
-      const searchInput = document.getElementById('searchInput');
-      const clearSearchBtn = document.getElementById('clearSearchBtn');
-      searchInput.addEventListener('input', (e) => {
-        state.searchQuery = e.target.value;
-        clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
-        renderFeed();
-      });
-      clearSearchBtn.addEventListener('click', () => {
-        searchInput.value = '';
-        state.searchQuery = '';
-        clearSearchBtn.classList.add('hidden');
-        renderFeed();
-      });
-
-      document.getElementById('dateFromInput').addEventListener('change', (e) => {
-        state.dateFrom = e.target.value;
-        state.activeDatePreset = 'custom';
-        updateFilterChipStyles();
-        renderFeed();
-      });
-      document.getElementById('dateToInput').addEventListener('change', (e) => {
-        state.dateTo = e.target.value;
-        state.activeDatePreset = 'custom';
-        updateFilterChipStyles();
-        renderFeed();
-      });
-      document.getElementById('sortSelect').addEventListener('change', (e) => {
-        state.sortOrder = e.target.value;
-        renderFeed();
-      });
-
-      document.querySelectorAll('.date-chip').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.activeDatePreset = btn.dataset.datePreset;
-          if (state.activeDatePreset !== 'custom') {
-            state.dateFrom = '';
-            state.dateTo = '';
-            document.getElementById('dateFromInput').value = '';
-            document.getElementById('dateToInput').value = '';
-          }
-          updateFilterChipStyles();
-          renderFeed();
+    async function transcribeRecordedAudio(blob) {
+      const apiUrl = localStorage.getItem("bol_api_url") || "";
+      const apiKey = localStorage.getItem("bol_api_key") || "";
+      if (!apiUrl || !apiKey) {
+        setStatus("Укажите Endpoint и API Key в «Настройках API» для расшифровки файла.", "err");
+        return;
+      }
+      setStatus("Отправляю аудио на транскрибацию...", "ok");
+      const form = new FormData();
+      form.append("file", blob, "voice.webm");
+      form.append("model", "whisper-1");
+      form.append("language", "ru");
+      try {
+        const res = await fetch(apiUrl, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + apiKey },
+          body: form
         });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || ("HTTP " + res.status));
+        const text = data.text || "";
+        $("textInput").value = ($("textInput").value ? $("textInput").value + "\n" : "") + text;
+        setStatus("Аудио успешно расшифровано.", "ok");
+      } catch (err) {
+        setStatus("Ошибка транскрибации файла: " + err.message, "err");
+      }
+    }
+
+    async function renderNotes() {
+      const q = $("searchInput").value.trim().toLowerCase();
+      const notes = await getAllNotes();
+      const filtered = notes.filter((n) =>
+        !q || (n.text || "").toLowerCase().includes(q) || (n.tags || "").toLowerCase().includes(q)
+      );
+      $("notesList").innerHTML = filtered.map((n) => {
+        const url = n.audioBlob ? URL.createObjectURL(n.audioBlob) : "";
+        return `
+          <div class="note">
+            <div class="meta">${new Date(n.createdAt).toLocaleString("ru-RU")}${n.geo ? " · " + n.geo : ""}${n.tags ? " · #" + n.tags.replaceAll(",", " #") : ""}</div>
+            <div>${(n.text || "").replace(/</g, "&lt;")}</div>
+            ${url ? `<audio controls src="${url}"></audio>` : ""}
+          </div>
+        `;
+      }).join("") || `<div class="meta">Заметок пока нет.</div>`;
+    }
+
+    $("toggleSettings").onclick = () => {
+      const box = $("settingsBox");
+      box.style.display = box.style.display === "none" ? "grid" : "none";
+    };
+    $("saveSettings").onclick = () => {
+      localStorage.setItem("bol_api_url", $("apiUrl").value.trim());
+      localStorage.setItem("bol_api_key", $("apiKey").value.trim());
+      setStatus("Настройки API сохранены.", "ok");
+    };
+    $("recBtn").onclick = toggleRecording;
+    $("liveBtn").onclick = startLiveSpeech;
+    $("transcribeFileBtn").onclick = () => currentBlob && transcribeRecordedAudio(currentBlob);
+    $("searchInput").oninput = renderNotes;
+
+    $("saveNoteBtn").onclick = async () => {
+      const text = $("textInput").value.trim();
+      if (!text && !currentBlob) return setStatus("Добавьте текст или запишите голос.", "err");
+      const geo = await getGeo();
+      await saveNoteToDB({
+        id: crypto.randomUUID(),
+        createdAt: Date.now(),
+        text,
+        tags: $("tagsInput").value.trim(),
+        geo,
+        audioBlob: currentBlob || null
       });
+      $("textInput").value = "";
+      $("tagsInput").value = "";
+      currentBlob = null;
+      $("player").style.display = "none";
+      $("transcribeFileBtn").disabled = true;
+      setStatus("Заметка сохранена.", "ok");
+      renderNotes();
+    };
 
-      document.querySelectorAll('.type-chip').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.activeTypeFilter = btn.dataset.type;
-          updateFilterChipStyles();
-          renderFeed();
-        });
-      });
-
-      // Модалки редактирования и удаления
-      document.getElementById('closeEditModalBtn').addEventListener('click', closeEditModal);
-      document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
-      document.getElementById('saveEditBtn').addEventListener('click', saveEditedNote);
-      document.getElementById('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
-      document.getElementById('confirmDeleteBtn').addEventListener('click', confirmDeleteNote);
-
-      renderFeed();
-    });
+    (async () => {
+      $("apiUrl").value = localStorage.getItem("bol_api_url") || "";
+      $("apiKey").value = localStorage.getItem("bol_api_key") || "";
+      db = await openDB();
+      renderNotes();
+    })();
   </script>
 </body>
 </html>
